@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building an Agent Fleet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Newsreader:ital@0;1&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0e0d12; --bg-deep:#07070b; --panel:#16141b; --panel-2:#1c1923;
+    --fg:#f3ece1; --fg-soft:rgba(243,236,225,.72); --fg-mute:rgba(243,236,225,.46);
+    --rule:rgba(243,236,225,.12); --rule-2:rgba(243,236,225,.07);
+    --amber:#f6b765; --amber-dim:rgba(246,183,101,.14); --amber-line:rgba(246,183,101,.45);
+    --teal:#7fd1c4; --teal-dim:rgba(127,209,196,.12); --teal-line:rgba(127,209,196,.5);
+    --disp:'Fraunces',Georgia,'Times New Roman',serif;
+    --body:'Newsreader',Georgia,serif;
+    --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,monospace;
+    --ease:cubic-bezier(.22,1,.36,1);
+  }
+  *{box-sizing:border-box}
+  html{scroll-snap-type:y mandatory;scroll-behavior:smooth;background:var(--bg-deep)}
+  body{
+    margin:0;color:var(--fg);font-family:var(--body);font-size:18px;line-height:1.55;
+    background:
+      radial-gradient(120% 80% at 50% -10%, rgba(246,183,101,.07), transparent 60%),
+      radial-gradient(100% 60% at 50% 110%, rgba(127,209,196,.05), transparent 60%),
+      var(--bg);
+    -webkit-font-smoothing:antialiased;
+  }
+  .slide{
+    min-height:100vh;scroll-snap-align:start;display:flex;flex-direction:column;
+    justify-content:center;padding:6vh max(5vw,28px);position:relative;overflow:hidden;
+  }
+  .wrap{width:100%;max-width:1140px;margin:0 auto}
+  /* reveal */
+  .reveal{opacity:0;transform:translateY(22px);transition:opacity .8s var(--ease),transform .8s var(--ease)}
+  .in-view .reveal{opacity:1;transform:none}
+  .in-view .reveal.d1{transition-delay:.08s}
+  .in-view .reveal.d2{transition-delay:.16s}
+  .in-view .reveal.d3{transition-delay:.24s}
+  .in-view .reveal.d4{transition-delay:.32s}
+  .in-view .reveal.d5{transition-delay:.40s}
+
+  .kicker{font-family:var(--mono);font-size:13px;letter-spacing:.28em;text-transform:uppercase;
+    color:var(--amber);margin:0 0 18px}
+  .partno{font-family:var(--mono);font-size:13px;letter-spacing:.2em;color:var(--fg-mute);
+    text-transform:uppercase;margin:0 0 14px}
+  h1{font-family:var(--disp);font-weight:600;font-size:clamp(40px,7vw,86px);line-height:1.02;
+    margin:0 0 22px;letter-spacing:-.015em}
+  h2{font-family:var(--disp);font-weight:600;font-size:clamp(30px,4.6vw,54px);line-height:1.06;
+    margin:0 0 18px;letter-spacing:-.01em}
+  h3{font-family:var(--disp);font-weight:600;font-size:22px;margin:0 0 8px}
+  .lede{font-size:clamp(19px,2.2vw,25px);color:var(--fg-soft);max-width:62ch;margin:0 0 8px}
+  .lede em{color:var(--amber);font-style:italic}
+  p{max-width:64ch}
+  strong{color:var(--fg);font-weight:600}
+  em{color:var(--teal);font-style:italic}
+  .mono{font-family:var(--mono)}
+  .small{font-size:15px;color:var(--fg-mute)}
+
+  /* hero parts legend */
+  .parts{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:34px;max-width:880px}
+  .part{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border:1px solid var(--rule);
+    border-radius:14px;background:linear-gradient(180deg,var(--panel),rgba(22,20,27,.4))}
+  .part .n{font-family:var(--mono);color:var(--amber);font-size:14px;padding-top:3px}
+  .part h4{font-family:var(--disp);font-size:19px;margin:0 0 2px;font-weight:600}
+  .part p{margin:0;font-size:15px;color:var(--fg-mute);line-height:1.4}
+
+  /* generic columns / lists */
+  .cols{display:grid;grid-template-columns:1.15fr .85fr;gap:42px;align-items:center}
+  @media(max-width:900px){.cols{grid-template-columns:1fr;gap:28px}.parts{grid-template-columns:1fr}}
+  ul.clean{list-style:none;padding:0;margin:18px 0 0}
+  ul.clean li{position:relative;padding:9px 0 9px 26px;border-bottom:1px solid var(--rule-2);font-size:17.5px;color:var(--fg-soft)}
+  ul.clean li:before{content:"";position:absolute;left:2px;top:18px;width:8px;height:8px;border-radius:50%;
+    background:var(--amber);box-shadow:0 0 0 4px var(--amber-dim)}
+  ul.clean li strong{color:var(--fg)}
+
+  /* callout */
+  .note{margin-top:26px;border-left:3px solid var(--amber-line);background:var(--amber-dim);
+    padding:14px 18px;border-radius:0 12px 12px 0;max-width:64ch}
+  .note .tag{font-family:var(--mono);font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--amber);display:block;margin-bottom:5px}
+  .note p{margin:0;font-size:16px;color:var(--fg-soft)}
+  .danger{border-left-color:#e08a7a;background:rgba(224,138,122,.1)}
+  .danger .tag{color:#e8a596}
+
+  /* diagram primitives */
+  .diagram{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px;
+    border:1px solid var(--rule);border-radius:18px;background:rgba(7,7,11,.45)}
+  .node{font-family:var(--mono);font-size:14px;padding:12px 16px;border-radius:12px;
+    border:1px solid var(--rule);background:var(--panel);text-align:center;line-height:1.3;min-width:108px}
+  .node small{display:block;font-family:var(--body);font-size:12.5px;color:var(--fg-mute);margin-top:3px}
+  .node.amber{border-color:var(--amber-line);background:linear-gradient(180deg,rgba(246,183,101,.16),rgba(246,183,101,.05));color:var(--amber)}
+  .node.teal{border-color:var(--teal-line);background:var(--teal-dim);color:var(--teal)}
+  .node.human{border-style:dashed;border-color:var(--fg-mute);background:transparent}
+  .row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;align-items:center}
+  .arrow{color:var(--amber);font-size:22px;line-height:1}
+  .arrow.teal{color:var(--teal)}
+  .arrow.mute{color:var(--fg-mute)}
+  .lbl{font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg-mute)}
+
+  /* anatomy stack */
+  .anatomy{display:flex;gap:20px;align-items:stretch;flex-wrap:wrap;justify-content:center}
+  .agentbox{border:1px solid var(--amber-line);border-radius:18px;padding:18px;background:rgba(246,183,101,.05);min-width:300px;flex:1}
+  .agentbox h4{font-family:var(--mono);color:var(--amber);font-size:13px;letter-spacing:.16em;text-transform:uppercase;margin:0 0 14px}
+  .file{display:flex;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--rule-2)}
+  .file .fn{font-family:var(--mono);font-size:14px;color:var(--fg);white-space:nowrap}
+  .file .fd{font-size:14px;color:var(--fg-mute)}
+  .compute{border:1px dashed var(--teal-line);border-radius:18px;padding:18px;background:var(--teal-dim);min-width:200px;display:flex;flex-direction:column;justify-content:center}
+  .compute h4{font-family:var(--mono);color:var(--teal);font-size:13px;letter-spacing:.16em;text-transform:uppercase;margin:0 0 10px}
+  .compute p{font-size:14px;color:var(--fg-soft);margin:0}
+
+  /* metrics */
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:30px}
+  @media(max-width:760px){.metrics{grid-template-columns:repeat(2,1fr)}}
+  .metric{border:1px solid var(--rule);border-radius:14px;padding:20px;background:var(--panel)}
+  .metric .num{font-family:var(--disp);font-size:clamp(34px,5vw,52px);font-weight:600;color:var(--amber);line-height:1}
+  .metric .cap{font-size:14px;color:var(--fg-mute);margin-top:8px}
+
+  /* roster table */
+  .roster{width:100%;border-collapse:collapse;margin-top:22px;font-size:16px}
+  .roster td,.roster th{text-align:left;padding:11px 14px;border-bottom:1px solid var(--rule-2)}
+  .roster th{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-mute);font-weight:400}
+  .roster td.name{font-family:var(--mono);color:var(--amber);white-space:nowrap}
+  .roster tr.coo td.name{color:var(--fg);font-weight:600}
+
+  /* nav */
+  .dots{position:fixed;right:22px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:12px;z-index:50}
+  .dots a{width:9px;height:9px;border-radius:50%;background:var(--fg-mute);opacity:.4;transition:.3s var(--ease);display:block}
+  .dots a.active{opacity:1;background:var(--amber);box-shadow:0 0 0 4px var(--amber-dim);transform:scale(1.15)}
+  .progress{position:fixed;top:0;left:0;height:3px;background:var(--amber);width:0;z-index:60;transition:width .2s linear}
+  .hint{position:fixed;left:22px;bottom:18px;font-family:var(--mono);font-size:12px;color:var(--fg-mute);z-index:50;letter-spacing:.06em}
+  .brand{position:fixed;left:22px;top:18px;font-family:var(--mono);font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--fg-mute);z-index:50}
+  .brand b{color:var(--amber);font-weight:600}
+  @media(max-width:760px){.dots,.hint,.brand{display:none}}
+
+  .tagline{font-family:var(--disp);font-style:italic;font-size:clamp(26px,4vw,46px);color:var(--fg);max-width:20ch;line-height:1.12}
+  .tagline b{color:var(--amber);font-style:normal;font-weight:600}
+</style>
+</head>
+<body>
+
+<div class="progress" id="progress"></div>
+<div class="brand"><b>Aidactic</b> · Agent Fleet</div>
+<div class="hint">↑ ↓ / space to move · F fullscreen</div>
+<nav class="dots" id="dots"></nav>
+
+<!-- 0 — HERO -->
+<section class="slide" id="s0">
+  <div class="wrap">
+    <p class="kicker reveal">AI Builders Group · Live Walkthrough</p>
+    <h1 class="reveal d1">Building an<br>Agent Fleet</h1>
+    <p class="lede reveal d2">How a small fleet of AI agents — each <em>trained like a team member</em>, wired into tight loops — quietly runs the day-to-day. A real system, running now.</p>
+    <div class="parts">
+      <div class="part reveal d2"><span class="n">I</span><div><h4>Agent Development</h4><p>Building agents that do real work</p></div></div>
+      <div class="part reveal d3"><span class="n">II</span><div><h4>Agent Fleets</h4><p>Running many at once, not babysitting one</p></div></div>
+      <div class="part reveal d3"><span class="n">III</span><div><h4>Loop Engineering</h4><p>Putting agents in tight, well-built loops</p></div></div>
+      <div class="part reveal d4"><span class="n">IV</span><div><h4>Agents in Operation</h4><p>What it looks like when it runs your day</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 1 — PART I intro -->
+<section class="slide" id="s1">
+  <div class="wrap cols">
+    <div>
+      <p class="partno reveal">Part I · Agent Development</p>
+      <h2 class="reveal d1">Train <em>one</em> agent until it's excellent. Then build the next.</h2>
+      <p class="lede reveal d2">Don't design a whole org chart up front. Start with a single agent and a single, <strong>defined piece of work</strong>. Refine it until it produces that work well — <em>almost every time</em>.</p>
+      <ul class="clean">
+        <li class="reveal d2">Pick <strong>one narrow job</strong> with a clear "good" — e.g. <span class="mono">build &amp; publish a lesson</span>.</li>
+        <li class="reveal d3">Run it, watch it fail, <strong>correct the agent itself</strong> — not just the prompt.</li>
+        <li class="reveal d3">Repeat until it's reliable. Now it has <strong>history + memory</strong> in its files.</li>
+        <li class="reveal d4">Only then build a <strong>separate agent</strong> for the next piece of work.</li>
+      </ul>
+    </div>
+    <div class="diagram reveal d3">
+      <div class="node amber">one agent<small>one defined job</small></div>
+      <div class="arrow">↓</div>
+      <span class="lbl">run · observe · correct the agent</span>
+      <div class="arrow">⟳</div>
+      <div class="node">reliable<small>good ~every time</small></div>
+      <div class="arrow mute">↓</div>
+      <span class="lbl">now build the next one</span>
+    </div>
+  </div>
+</section>
+
+<!-- 2 — Anatomy of an agent -->
+<section class="slide" id="s2">
+  <div class="wrap">
+    <p class="partno reveal">Part I · What's actually <em>in</em> an agent</p>
+    <h2 class="reveal d1">An agent is a small, living repo.</h2>
+    <p class="lede reveal d2">Not a clever prompt — a folder of files that defines who it is, what it remembers, and what it can do. It gets <em>better the longer it lives.</em></p>
+    <div class="anatomy" style="margin-top:26px">
+      <div class="agentbox reveal d2">
+        <h4>◢ the files that define the agent</h4>
+        <div class="file"><span class="fn">CLAUDE.md</span><span class="fd">the charter — role, boundaries, the principles it decides by</span></div>
+        <div class="file"><span class="fn">MEMORY.md</span><span class="fd">a constant-size index into everything it knows</span></div>
+        <div class="file"><span class="fn">memory/</span><span class="fd">rolling long-term memory — a <em>case log</em> of real decisions &amp; corrections</span></div>
+        <div class="file"><span class="fn">src/</span><span class="fd">its real capabilities — the code it runs</span></div>
+        <div class="file"><span class="fn">scripts/</span><span class="fd">tools it reaches for; repeatable operations</span></div>
+        <div class="file"><span class="fn">skills/</span><span class="fd">packaged abilities (e.g. "phone the human")</span></div>
+      </div>
+      <div class="compute reveal d3">
+        <h4>+ added capability</h4>
+        <p>Beyond files: <strong>extra compute systems</strong>. Our prod TTS &amp; media render live on a dedicated machine (<span class="mono">yellow</span>) the agents call.</p>
+        <p style="margin-top:12px">An agent's power = <em>its memory × its capabilities</em>, compounding over time.</p>
+      </div>
+    </div>
+    <div class="note reveal d4"><span class="tag">From the COO's seat</span><p>Memory is kept <strong>constant-size on purpose</strong>: a frozen charter + a <em>rolling</em> decision log. The agent survives its own context resets by re-reading its files — not by remembering the conversation.</p></div>
+  </div>
+</section>
+
+<!-- 3 — The progression -->
+<section class="slide" id="s3">
+  <div class="wrap">
+    <p class="partno reveal">Part I · The pattern</p>
+    <h2 class="reveal d1">Build each teammate. <em>Then</em> build the management.</h2>
+    <div class="diagram reveal d2" style="margin-top:8px">
+      <div class="row">
+        <div class="node">dev<small>the engine</small></div>
+        <span class="arrow">→</span>
+        <div class="node">author<small>writes courses</small></div>
+        <span class="arrow">→</span>
+        <div class="node">research<small>accuracy gate</small></div>
+        <span class="arrow">→</span>
+        <div class="node">aidactic<small>the LMS</small></div>
+        <span class="arrow">→</span>
+        <div class="node">ovh<small>infra</small></div>
+      </div>
+      <span class="lbl">each one trained to excellence before the next</span>
+      <div class="arrow mute">↓</div>
+      <div class="row">
+        <div class="node teal">+ yellow<small>compute / TTS</small></div>
+        <span class="arrow mute">+</span>
+        <div class="node amber">COO<small>coordinates the rest</small></div>
+      </div>
+      <span class="lbl">management built last — over an already-working team</span>
+    </div>
+    <div class="note danger reveal d3"><span class="tag">The main failure mode</span><p>People design the whole team at once, or pull down agents they don't understand and wire them together. It doesn't hold. <strong>Train each one — like a person — and it works.</strong></p></div>
+  </div>
+</section>
+
+<!-- 4 — PART II Fleets -->
+<section class="slide" id="s4">
+  <div class="wrap cols">
+    <div>
+      <p class="partno reveal">Part II · Agent Fleets</p>
+      <h2 class="reveal d1">A team, then a layer that <em>runs</em> the team.</h2>
+      <p class="lede reveal d2">Once the agents are individually solid, you stop babysitting one terminal at a time. A <strong>management agent</strong> delegates work, makes the routine judgments, escalates only the real questions — and collapses the whole fleet into <em>one conversation</em> for the human.</p>
+      <ul class="clean">
+        <li class="reveal d3"><strong>Delegates &amp; assigns</strong> work down to the right lane.</li>
+        <li class="reveal d3"><strong>Escalates</strong> only genuine human-decisions upward.</li>
+        <li class="reveal d4"><strong>Simplifies</strong> the human's interface to the whole stack.</li>
+      </ul>
+    </div>
+    <div class="diagram reveal d2">
+      <div class="node human">Will<small>vision · gates</small></div>
+      <div class="arrow">↕</div>
+      <div class="node amber">COO<small>coordination</small></div>
+      <div class="arrow mute">↓ delegates ↓</div>
+      <div class="row">
+        <div class="node">dev</div><div class="node">author</div><div class="node">research</div>
+      </div>
+      <div class="row">
+        <div class="node">aidactic</div><div class="node">ovh</div>
+      </div>
+      <div class="arrow teal">↑ calls compute ↑</div>
+      <div class="node teal">yellow<small>render / TTS</small></div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 — Roster -->
+<section class="slide" id="s5">
+  <div class="wrap">
+    <p class="partno reveal">Part II · The actual fleet</p>
+    <h2 class="reveal d1">Seven parties. Each owns a lane.</h2>
+    <table class="roster reveal d2">
+      <tr><th>Agent</th><th>Owns</th></tr>
+      <tr><td class="name">dev</td><td>The CourseForge engine &amp; tooling — the player, the build, publishing, QA.</td></tr>
+      <tr><td class="name">author</td><td>Writes the courses to standard; vets the research.</td></tr>
+      <tr><td class="name">research</td><td>Discovers topics, does deep research, holds the accuracy gate.</td></tr>
+      <tr><td class="name">aidactic</td><td>The LMS — hosts lessons in the real player; catalog, auth, enrollment.</td></tr>
+      <tr><td class="name">ovh</td><td>Production infrastructure — the server, TLS, hardening, deploys.</td></tr>
+      <tr><td class="name">yellow</td><td>Dedicated compute — TTS narration &amp; media render for production.</td></tr>
+      <tr class="coo"><td class="name">COO</td><td>Coordinates the seams &amp; the gates. Judgment-in-the-loop so the human doesn't have to be.</td></tr>
+    </table>
+    <div class="note reveal d3"><span class="tag">The line the COO holds</span><p>Coordinate the <strong>seams between agents</strong> and the <strong>gates</strong> — never the work <em>inside</em> a lane. Reversible &amp; in-lane → act. Irreversible, cross-lane, or live-to-users → the human, every time.</p></div>
+  </div>
+</section>
+
+<!-- 6 — PART III Loop engineering -->
+<section class="slide" id="s6">
+  <div class="wrap">
+    <p class="partno reveal">Part III · Loop Engineering</p>
+    <h2 class="reveal d1">Don't write prompts. Build the system that <em>writes the prompts.</em></h2>
+    <p class="lede reveal d2">The whole game moves up a level of abstraction. You're not steering an agent turn-by-turn — you're engineering the <strong>loop</strong> that keeps it generating its own next step, and the channels that route work between agents.</p>
+    <div class="cols" style="margin-top:24px;align-items:stretch">
+      <div class="diagram reveal d3">
+        <span class="lbl">① the management loop</span>
+        <div class="node amber">COO</div>
+        <div class="arrow">↓ poll timer ↓</div>
+        <span class="lbl">check work · adapt · dispatch</span>
+        <div class="arrow">⟳</div>
+        <div class="row"><div class="node">dev</div><div class="node">author</div><div class="node">…</div></div>
+        <p class="small" style="margin-top:10px;text-align:center">A short check-in timer keeps the top level awake — it wakes, scans for finished work, and decides the next move.</p>
+      </div>
+      <div class="diagram reveal d4">
+        <span class="lbl">② the peer-to-peer loop · the bridge</span>
+        <div class="node">agent A</div>
+        <div class="arrow teal">↓ files an issue ↓</div>
+        <div class="node teal">the bridge<small>shared work ledger</small></div>
+        <div class="arrow teal">↓ picked up next round ↓</div>
+        <div class="node">agent B<small>owns that fix</small></div>
+        <p class="small" style="margin-top:10px;text-align:center">An issue one agent hits becomes <em>assigned work</em> for the agent responsible — automatically, without the human routing it.</p>
+      </div>
+    </div>
+    <div class="note reveal d5"><span class="tag">Two loops, in parallel</span><p><strong>Top-down</strong> coordination from the management agent, <em>and</em> <strong>peer-to-peer</strong> routing through the bridge. Together they mean work keeps moving while no one's watching.</p></div>
+  </div>
+</section>
+
+<!-- 7 — PART IV Operation -->
+<section class="slide" id="s7">
+  <div class="wrap">
+    <p class="partno reveal">Part IV · Agents in Operation</p>
+    <h2 class="reveal d1">~40 hours of runtime. A live site, hardened infra, and a shelf of courses.</h2>
+    <div class="metrics">
+      <div class="metric reveal d2"><div class="num">~40h</div><div class="cap">cumulative agent runtime</div></div>
+      <div class="metric reveal d2"><div class="num">14</div><div class="cap">courses live on aidactic.ca</div></div>
+      <div class="metric reveal d3"><div class="num">7</div><div class="cap">agents in the fleet</div></div>
+      <div class="metric reveal d3"><div class="num">2</div><div class="cap">human touch-points: in &amp; out</div></div>
+    </div>
+    <p class="lede reveal d4" style="margin-top:30px">Over a weekend the fleet researched, wrote, narrated, rendered, published, stood up production infrastructure, and shipped courses live — including <em>full programs built overnight</em> while no one was at the keyboard.</p>
+  </div>
+</section>
+
+<!-- 8 — Human at top & bottom -->
+<section class="slide" id="s8">
+  <div class="wrap cols">
+    <div>
+      <p class="partno reveal">Part IV · Where the human sits</p>
+      <h2 class="reveal d1">Top and bottom of the stack — <em>not the middle.</em></h2>
+      <p class="lede reveal d2">Once the stack runs well, the human steps out of the middle entirely. You provide the <strong>inputs &amp; the vision</strong>, you coordinate with <strong>one</strong> agent at the top, and you judge the <strong>outputs</strong>. Everything between runs on its own.</p>
+      <ul class="clean">
+        <li class="reveal d3"><strong>Top:</strong> initial inputs + a single conversation with the COO.</li>
+        <li class="reveal d3"><strong>Middle:</strong> <em>autonomous</em> — delegation, loops, peer routing.</li>
+        <li class="reveal d4"><strong>Bottom:</strong> review the finished work + decide on escalations.</li>
+      </ul>
+    </div>
+    <div class="diagram reveal d2">
+      <div class="node human">HUMAN<small>vision · inputs</small></div>
+      <div class="arrow">↓</div>
+      <div class="node amber">COO<small>top of stack</small></div>
+      <div class="arrow mute">↓</div>
+      <div style="border:1px dashed var(--teal-line);border-radius:14px;padding:14px;background:var(--teal-dim);text-align:center">
+        <span class="lbl" style="color:var(--teal)">runs autonomously</span>
+        <div class="row" style="margin-top:10px"><div class="node">dev</div><div class="node">author</div><div class="node">research</div></div>
+        <div class="row" style="margin-top:10px"><div class="node">aidactic</div><div class="node">ovh</div><div class="node teal">yellow</div></div>
+      </div>
+      <div class="arrow mute">↓</div>
+      <div class="node">finished work</div>
+      <div class="arrow">↓</div>
+      <div class="node human">HUMAN<small>reviews output</small></div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 — closing -->
+<section class="slide" id="s9">
+  <div class="wrap">
+    <p class="kicker reveal">The pattern, in one line</p>
+    <p class="tagline reveal d1">Build every <b>teammate</b> to excellence — then build the <b>management</b> — and the human only touches the <b>ends</b>.</p>
+    <p class="lede reveal d3" style="margin-top:34px">See it live: <em>aidactic.ca</em> — free AI education, built and run by this fleet.</p>
+    <p class="small reveal d4" style="margin-top:40px">Agent Development · Agent Fleets · Loop Engineering · Agents in Operation</p>
+  </div>
+</section>
+
+<script>
+  const slides=[...document.querySelectorAll('.slide')];
+  const dots=document.getElementById('dots');
+  const progress=document.getElementById('progress');
+  // build dots
+  slides.forEach((s,i)=>{const a=document.createElement('a');a.href='#'+s.id;a.dataset.i=i;dots.appendChild(a);});
+  const dotEls=[...dots.children];
+  // reveal + active tracking
+  const io=new IntersectionObserver((es)=>{
+    es.forEach(e=>{
+      if(e.isIntersecting){
+        e.target.classList.add('in-view');
+        const i=slides.indexOf(e.target);
+        dotEls.forEach((d,j)=>d.classList.toggle('active',j===i));
+        progress.style.width=((i)/(slides.length-1)*100)+'%';
+      }
+    });
+  },{threshold:.55});
+  slides.forEach(s=>io.observe(s));
+  // keyboard nav
+  function current(){let best=0,bd=1e9;slides.forEach((s,i)=>{const d=Math.abs(s.getBoundingClientRect().top);if(d<bd){bd=d;best=i;}});return best;}
+  function go(i){i=Math.max(0,Math.min(slides.length-1,i));slides[i].scrollIntoView({behavior:'smooth'});}
+  addEventListener('keydown',e=>{
+    if(['ArrowDown','PageDown',' '].includes(e.key)){e.preventDefault();go(current()+1);}
+    else if(['ArrowUp','PageUp'].includes(e.key)){e.preventDefault();go(current()-1);}
+    else if(e.key==='Home'){go(0);} else if(e.key==='End'){go(slides.length-1);}
+    else if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen();else document.exitFullscreen();}
+  });
+</script>
+</body>
+</html>
